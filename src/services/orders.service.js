@@ -12,4 +12,10 @@ const createOrder = async ({ origin, destination }) => {
     return { id, distance, status: ORDER_STATUS.UNASSIGNED };
 };
 
-module.exports = { createOrder };
+const listOrders = async ({ page, limit }) => {
+    const offset = (page - 1) * limit;
+
+    return ordersRepository.findPage({ limit, offset });
+};
+
+module.exports = { createOrder, listOrders };

@@ -4,8 +4,11 @@ const { AppError } = require("../errors");
 // Number() alone would accept "", " 1 ", "1e2" and "0x10".
 const DECIMAL_PATTERN = /^-?\d+(\.\d+)?$/;
 
+const INTEGER_PATTERN = /^\d+$/;
+
 const MAX_LATITUDE = 90;
 const MAX_LONGITUDE = 180;
+const MAX_LIMIT = 100;
 
 const isPlainObject = (value) =>
     typeof value === "object" && value !== null && !Array.isArray(value);
@@ -55,4 +58,24 @@ const validateCreateOrder = (body) => {
     };
 };
 
-module.exports = { validateCreateOrder };
+const parsePositiveInteger = (value, name) => {
+    const number =
+        typeof value === "string" && INTEGER_PATTERN.test(value)
+            ? Number(value)
+            : NaN;
+
+    if (!Number.isSafeInteger(number) || number < 1) {
+        throw new AppError(400, `${name} must be a positive integer`);
+    }
+
+    return number;
+};
+
+const validateListOrders = (query) => {
+    const page = parsePositiveInteger(query.page, "page");
+    const limit = parsePositiveInteger(query.limit, "limit");
+
+    return { page, limit: Math.min(limit, MAX_LIMIT) };
+};
+
+module.exports = { validateCreateOrder, validateListOrders };

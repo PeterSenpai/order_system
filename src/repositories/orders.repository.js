@@ -13,4 +13,16 @@ const create = async ({ origin, destination, distance }) => {
     return result.insertId;
 };
 
-module.exports = { create };
+const findPage = async ({ limit, offset }) => {
+    const [rows] = await pool.execute(
+        `SELECT id, distance, status
+         FROM orders
+         ORDER BY id
+         LIMIT ? OFFSET ?`,
+        [String(limit), String(offset)],
+    );
+
+    return rows;
+};
+
+module.exports = { create, findPage };
