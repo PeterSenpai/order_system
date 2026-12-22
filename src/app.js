@@ -1,6 +1,6 @@
 const express = require("express");
 
-function createApp() {
+const createApp = () => {
     const app = express();
 
     app.use(express.json());
@@ -10,6 +10,6 @@ function createApp() {
     });
 
     return app;
-}
+};
 
 module.exports = { createApp };

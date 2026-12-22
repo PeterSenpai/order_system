@@ -1,12 +1,26 @@
 const { createApp } = require("./app");
+const { loadConfig } = require("./config");
+const { createPool } = require("./db");
 
-const PORT = process.env.PORT || 8080;
+const main = async () => {
+    // Connect to DB
+    const config = loadConfig();
+    const pool = createPool(config.db);
+    await pool.query("SELECT 1");
+    console.log("Database connection OK");
 
-const app = createApp();
+    const app = createApp();
 
-app.listen(PORT, (error) => {
-    if (error) {
-        throw error;
-    }
-    console.log(`Listening on port ${PORT}`);
+    app.listen(config.port, (error) => {
+        if (error) {
+            console.error("Failed to listen:", error);
+            process.exit(1);
+        }
+        console.log(`Listening on port ${config.port}`);
+    });
+};
+
+main().catch((error) => {
+    console.error("Failed to start server:", error);
+    process.exit(1);
 });
