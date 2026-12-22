@@ -1,0 +1,31 @@
+# dependencies
+node_modules/
+
+# secrets / local env
+.env
+.env.*
+!.env.example
+
+# logs
+logs/
+*.log
+npm-debug.log*
+
+# test output
+coverage/
+
+# build output (only if TypeScript)
+dist/
+
+# local docker volumes (only if bind-mount MySQL data)
+mysql-data/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# editor / local tooling
+.vscode/
+.idea/
+.claude/
+*.swp
