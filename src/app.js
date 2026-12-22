@@ -1,15 +1,17 @@
 const express = require("express");
+const healthRoutes = require("./routes/health.routes");
+const ordersRoutes = require("./routes/orders.routes");
+const { notFound } = require("./middlewares/notFound");
+const { errorHandler } = require("./middlewares/errorHandler");
 
-const createApp = () => {
-    const app = express();
+const app = express();
 
-    app.use(express.json());
+app.use(express.json());
 
-    app.get("/health", (req, res) => {
-        res.json({ status: "ok" });
-    });
+app.use("/health", healthRoutes);
+app.use("/orders", ordersRoutes);
 
-    return app;
-};
+app.use(notFound);
+app.use(errorHandler);
 
-module.exports = { createApp };
+module.exports = { app };
