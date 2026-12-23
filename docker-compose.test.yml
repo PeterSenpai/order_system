@@ -1,0 +1,22 @@
+# MySQL for the integration tests only. test-integration.sh starts it and
+# removes it again. The data lives in memory, so nothing is kept.
+services:
+    mysql:
+        image: mysql:8.4
+        environment:
+            MYSQL_ROOT_PASSWORD: orders_test_root
+            MYSQL_DATABASE: orders_test
+            MYSQL_USER: orders_test
+            MYSQL_PASSWORD: orders_test
+        ports:
+            - "127.0.0.1:3307:3306"
+        volumes:
+            - ./db/init:/docker-entrypoint-initdb.d:ro
+        tmpfs:
+            - /var/lib/mysql
+        healthcheck:
+            test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+            interval: 2s
+            timeout: 3s
+            retries: 30
+            start_period: 20s
