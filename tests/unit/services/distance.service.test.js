@@ -18,6 +18,7 @@ const mockGoogle = (status, body) =>
 describe("getDistance", () => {
     beforeEach(() => {
         mock.method(console, "log", () => {});
+        mock.method(console, "warn", () => {});
         mock.method(console, "error", () => {});
     });
 
@@ -70,7 +71,7 @@ describe("getDistance", () => {
         await assert.rejects(getDistance(origin, destination), { status: 502 });
     });
 
-    it("fails with 500 when the API key is missing", async (t) => {
+    it("returns a fake distance when the API key is missing", async (t) => {
         const fetchMock = mockGoogle(200, {});
         const key = config.googleMapsApiKey;
         config.googleMapsApiKey = "";
@@ -78,7 +79,7 @@ describe("getDistance", () => {
             config.googleMapsApiKey = key;
         });
 
-        await assert.rejects(getDistance(origin, destination), { status: 500 });
+        assert.equal(await getDistance(origin, destination), 1000);
         assert.equal(fetchMock.mock.callCount(), 0);
     });
 });

@@ -3,6 +3,7 @@ const { AppError } = require("../errors");
 
 const ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes";
 const REQUEST_TIMEOUT_MS = 5000;
+const FAKE_DISTANCE_METERS = 1000;
 
 const toWaypoint = ({ lat, lng }) => ({
     location: {
@@ -36,8 +37,12 @@ const requestRoute = async (origin, destination) => {
 };
 
 const getDistance = async (origin, destination) => {
+    // No key: use a fake distance so the API can be tried without Google.
     if (!config.googleMapsApiKey) {
-        throw new AppError(500, "GOOGLE_MAPS_API_KEY is not configured");
+        console.warn(
+            `GOOGLE_MAPS_API_KEY is not set, using a fake distance of ${FAKE_DISTANCE_METERS} m`,
+        );
+        return FAKE_DISTANCE_METERS;
     }
 
     const startedAt = Date.now();
