@@ -66,6 +66,19 @@ describe("orders repository", () => {
         assert.equal(await ordersRepository.findByIdempotencyKey("nope"), null);
     });
 
+    it("findPage lists oldest first, or newest first with the created time", async () => {
+        const execute = mockQuery([]);
+
+        await ordersRepository.findPage({ limit: 5, offset: 10, sort: "oldest" });
+        await ordersRepository.findPage({ limit: 5, offset: 10, sort: "newest" });
+
+        const [oldest, newest] = execute.mock.calls.map((call) => call.arguments[0]);
+        assert.doesNotMatch(oldest, /DESC|created_at/);
+        assert.match(newest, /created_at AS createdAt/);
+        assert.match(newest, /ORDER BY id DESC/);
+        assert.deepEqual(execute.mock.calls[1].arguments[1], ["5", "10"]);
+    });
+
     it("take only updates an order that is still unassigned", async () => {
         const execute = mockQuery({ affectedRows: 1 });
 

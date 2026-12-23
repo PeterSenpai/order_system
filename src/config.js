@@ -26,6 +26,7 @@ const config = {
         database: requireEnv("DB_NAME"),
     },
     googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || "",
+    redisUrl: process.env.REDIS_URL || "",
     corsOrigin: process.env.CORS_ORIGIN || "http://localhost:5173",
     demoMode: process.env.DEMO_MODE === "true",
 };

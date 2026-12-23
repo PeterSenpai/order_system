@@ -10,8 +10,8 @@ const ordersService = require("../services/orders.service");
 const router = express.Router();
 
 router.get("/", async (req, res) => {
-    const { page, limit } = validateListOrders(req.query);
-    const orders = await ordersService.listOrders({ page, limit });
+    const { page, limit, sort } = validateListOrders(req.query);
+    const orders = await ordersService.listOrders({ page, limit, sort });
 
     res.status(200).json(orders);
 });

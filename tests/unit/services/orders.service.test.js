@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const { AppError } = require("../../../src/errors");
 const ordersService = require("../../../src/services/orders.service");
 const ordersRepository = require("../../../src/repositories/orders.repository");
+const takeGate = require("../../../src/repositories/takeGate.repository");
 const distanceService = require("../../../src/services/distance.service");
 
 const origin = { lat: "22.3193", lng: "114.1694" };
@@ -102,16 +103,18 @@ describe("listOrders", () => {
             async () => [],
         );
 
-        await ordersService.listOrders({ page: 1, limit: 10 });
-        await ordersService.listOrders({ page: 3, limit: 10 });
+        await ordersService.listOrders({ page: 1, limit: 10, sort: "oldest" });
+        await ordersService.listOrders({ page: 3, limit: 10, sort: "newest" });
 
         assert.deepEqual(findPage.mock.calls[0].arguments[0], {
             limit: 10,
             offset: 0,
+            sort: "oldest",
         });
         assert.deepEqual(findPage.mock.calls[1].arguments[0], {
             limit: 10,
             offset: 20,
+            sort: "newest",
         });
     });
 });
@@ -138,5 +141,33 @@ describe("takeOrder", () => {
         mock.method(ordersRepository, "exists", async () => false);
 
         await assert.rejects(ordersService.takeOrder(5), { status: 404 });
+    });
+
+    it("turns a request away without MySQL when another one holds the gate", async () => {
+        mock.method(takeGate, "claim", async () => "held");
+        const take = mock.method(ordersRepository, "take");
+
+        await assert.rejects(ordersService.takeOrder(5), { status: 409 });
+        assert.equal(take.mock.callCount(), 0);
+    });
+
+    it("keeps the gate closed once MySQL has taken the order", async () => {
+        mock.method(takeGate, "claim", async () => "claimed");
+        const confirm = mock.method(takeGate, "confirm", async () => {});
+        mock.method(ordersRepository, "take", async () => true);
+
+        await ordersService.takeOrder(5);
+
+        assert.deepEqual(confirm.mock.calls[0].arguments, [5]);
+    });
+
+    it("reopens the gate when the order does not exist", async () => {
+        mock.method(takeGate, "claim", async () => "claimed");
+        const release = mock.method(takeGate, "release", async () => {});
+        mock.method(ordersRepository, "take", async () => false);
+        mock.method(ordersRepository, "exists", async () => false);
+
+        await assert.rejects(ordersService.takeOrder(5), { status: 404 });
+        assert.deepEqual(release.mock.calls[0].arguments, [5]);
     });
 });

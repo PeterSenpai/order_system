@@ -12,11 +12,15 @@ const request = async (method, path, body, headers = {}) => {
             body: body ? JSON.stringify(body) : undefined,
         });
 
+        // In demo mode the API says what the call did in MySQL and Redis.
+        const trace = response.headers.get("X-Demo-Trace");
+
         return {
             status: response.status,
             body: await response.json(),
             // Set by the API when the idempotency key was already used.
             replayed: response.headers.get("Idempotent-Replayed") === "true",
+            trace: trace ? JSON.parse(trace) : null,
         };
     } catch (error) {
         return { status: 0, body: { error: "Could not reach the API" } };
@@ -46,8 +50,9 @@ export const createOrder = (origin, destination, { idempotencyKey, delayMs }) =>
     return call("POST", "/orders", { origin, destination }, headers);
 };
 
+// sort=newest: newest first, and each order comes with when it was created.
 export const listOrders = (page, limit) =>
-    call("GET", `/orders?page=${page}&limit=${limit}`);
+    call("GET", `/orders?page=${page}&limit=${limit}&sort=newest`);
 
 export const takeOrder = (id) =>
     call("PATCH", `/orders/${id}`, { status: "TAKEN" });

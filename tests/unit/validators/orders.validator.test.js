@@ -78,7 +78,15 @@ describe("validateListOrders", () => {
         assert.deepEqual(validateListOrders({ page: "2", limit: "10" }), {
             page: 2,
             limit: 10,
+            sort: "oldest",
         });
+    });
+
+    it("accepts newest first, rejects any other sort", () => {
+        const query = { page: "1", limit: "5" };
+
+        assert.equal(validateListOrders({ ...query, sort: "newest" }).sort, "newest");
+        assertRejected(() => validateListOrders({ ...query, sort: "random" }));
     });
 
     it("caps limit at 100", () => {

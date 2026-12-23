@@ -1,4 +1,4 @@
-const { pool } = require("../db");
+const db = require("../db");
 const { ORDER_STATUS } = require("../constants");
 
 // Returns the new order id, or null when the idempotency key is already used.
@@ -11,7 +11,7 @@ const create = async ({
     // keep it simple by using raw SQL instead of an ORM for now, since we only have one table and one query
     // TODO: switch to an ORM like Sequelize or TypeORM if it's needed in the future
     try {
-        const [result] = await pool.execute(
+        const [result] = await db.execute(
             `INSERT INTO orders
                 (origin_lat, origin_lng, destination_lat, destination_lng,
                  distance, idempotency_key)
@@ -38,7 +38,7 @@ const create = async ({
 };
 
 const findByIdempotencyKey = async (idempotencyKey) => {
-    const [rows] = await pool.execute(
+    const [rows] = await db.execute(
         `SELECT id, distance, status
          FROM orders
          WHERE idempotency_key = ?`,
@@ -48,21 +48,28 @@ const findByIdempotencyKey = async (idempotencyKey) => {
     return rows[0] || null;
 };
 
-const findPage = async ({ limit, offset }) => {
-    const [rows] = await pool.execute(
-        `SELECT id, distance, status
-         FROM orders
-         ORDER BY id
-         LIMIT ? OFFSET ?`,
-        [String(limit), String(offset)],
-    );
+// Oldest first with id, distance and status, unless sort is "newest": that
+// is what the web page asks for, newest first plus when each was created.
+const findPage = async ({ limit, offset, sort }) => {
+    const sql =
+        sort === "newest"
+            ? `SELECT id, distance, status, created_at AS createdAt
+               FROM orders
+               ORDER BY id DESC
+               LIMIT ? OFFSET ?`
+            : `SELECT id, distance, status
+               FROM orders
+               ORDER BY id
+               LIMIT ? OFFSET ?`;
+
+    const [rows] = await db.execute(sql, [String(limit), String(offset)]);
 
     return rows;
 };
 
 const take = async (id) => {
     // The statement is atomic, this solves race conditions, only one can win.
-    const [result] = await pool.execute(
+    const [result] = await db.execute(
         `UPDATE orders
          SET status = ?
          WHERE id = ? AND status = ?`,
@@ -73,7 +80,7 @@ const take = async (id) => {
 };
 
 const exists = async (id) => {
-    const [rows] = await pool.execute(
+    const [rows] = await db.execute(
         "SELECT 1 FROM orders WHERE id = ? LIMIT 1",
         [id],
     );

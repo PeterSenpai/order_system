@@ -11,6 +11,7 @@ const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7E]{1,255}$/;
 const MAX_LATITUDE = 90;
 const MAX_LONGITUDE = 180;
 const MAX_LIMIT = 100;
+const SORT_ORDERS = ["oldest", "newest"];
 
 const isPlainObject = (value) =>
     typeof value === "object" && value !== null && !Array.isArray(value);
@@ -77,7 +78,13 @@ const validateListOrders = (query) => {
     const page = parsePositiveInteger(query.page, "page");
     const limit = parsePositiveInteger(query.limit, "limit");
 
-    return { page, limit: Math.min(limit, MAX_LIMIT) };
+    // Optional. Left out, the list is oldest first.
+    const sort = query.sort === undefined ? "oldest" : query.sort;
+    if (!SORT_ORDERS.includes(sort)) {
+        throw new AppError(400, 'sort must be "oldest" or "newest"');
+    }
+
+    return { page, limit: Math.min(limit, MAX_LIMIT), sort };
 };
 
 const validateTakeOrder = (params, body) => {

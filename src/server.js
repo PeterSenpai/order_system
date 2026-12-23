@@ -1,6 +1,7 @@
 const { config } = require("./config");
 const { pool } = require("./db");
 const { migrate } = require("./migrate");
+const redis = require("./redis");
 const { app } = require("./app");
 
 const main = async () => {
@@ -10,6 +11,8 @@ const main = async () => {
 
     await migrate();
     console.log("Database schema is up to date");
+
+    redis.connect();
 
     app.listen(config.port, (error) => {
         if (error) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { API_URL, createOrder, listOrders, takeOrder } from "./api";
 
 const SAMPLE_ORDER = {
@@ -9,10 +9,20 @@ const SAMPLE_ORDER = {
 };
 
 const PAGE_SIZES = [5, 10, 20];
-const MAX_LOG_ENTRIES = 10;
+const MAX_LOG_ENTRIES = 50;
 const DEMO_DELAY_MS = 3000;
+const RACE_REQUESTS = 50;
 
 const newKey = () => crypto.randomUUID();
+
+const formatTime = (isoTime) =>
+    new Date(isoTime).toLocaleString([], {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+    });
 
 const CreateOrderForm = ({ onCreate }) => {
     const [form, setForm] = useState(SAMPLE_ORDER);
@@ -20,11 +30,20 @@ const CreateOrderForm = ({ onCreate }) => {
     const [duplicateTest, setDuplicateTest] = useState(false);
     // One key per order the user means to place. Sending again before the
     // answer arrives reuses it, so the API can tell it is the same order.
+    // In the duplicate test the key only changes when the user asks for it.
     const [idempotencyKey, setIdempotencyKey] = useState(newKey);
 
     const update = (field) => (event) => {
         setForm({ ...form, [field]: event.target.value });
         // Different coordinates mean a different order.
+        if (!duplicateTest) {
+            setIdempotencyKey(newKey());
+        }
+    };
+
+    const toggleDuplicateTest = (event) => {
+        setDuplicateTest(event.target.checked);
+        // Start either mode with a key that has not been used yet.
         setIdempotencyKey(newKey());
     };
 
@@ -46,7 +65,8 @@ const CreateOrderForm = ({ onCreate }) => {
         setInFlight((count) => count - 1);
 
         // Order placed: the next click is a new order and gets a new key.
-        if (result.status === 200) {
+        // The duplicate test keeps the key, so later clicks return this order.
+        if (result.status === 200 && !duplicateTest) {
             setIdempotencyKey((current) => (current === key ? newKey() : current));
         }
     };
@@ -95,13 +115,15 @@ const CreateOrderForm = ({ onCreate }) => {
 
             <p className="hint">
                 Demo: the API waits {DEMO_DELAY_MS / 1000} s before it answers.
+                {!duplicateTest &&
+                    " A new Idempotency-Key is made every time an order is placed successfully."}
             </p>
 
             <label className="toggle">
                 <input
                     type="checkbox"
                     checked={duplicateTest}
-                    onChange={(event) => setDuplicateTest(event.target.checked)}
+                    onChange={toggleDuplicateTest}
                 />
                 Test duplicate requests
             </label>
@@ -114,153 +136,397 @@ const CreateOrderForm = ({ onCreate }) => {
                     </p>
 
                     <p className="hint">
-                        Every click sends the same Idempotency-Key, so the API
-                        creates one order:
+                        Every click sends this Idempotency-Key, so the API
+                        creates one order and keeps returning it. The key
+                        stays until you ask for a new one.
                     </p>
-                    <code className="key">{idempotencyKey}</code>
+                    <div className="key-row">
+                        <code className="key">{idempotencyKey}</code>
+                        <button
+                            type="button"
+                            className="small"
+                            onClick={() => setIdempotencyKey(newKey())}
+                        >
+                            New key
+                        </button>
+                    </div>
                 </div>
             )}
         </form>
     );
 };
 
-const OrdersTable = ({ orders, page, limit, onPage, onLimit, onTake, onRefresh }) => (
-    <section className="card">
-        <div className="card-header">
-            <h2>Orders</h2>
-            <button type="button" onClick={onRefresh}>
-                Refresh
-            </button>
-        </div>
-
-        <table>
-            <thead>
-                <tr>
-                    <th>Id</th>
-                    <th>Distance</th>
-                    <th>Status</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                {orders.map((order) => (
-                    <tr key={order.id}>
-                        <td>{order.id}</td>
-                        <td>{order.distance.toLocaleString()} m</td>
-                        <td>
-                            <span className={`badge ${order.status.toLowerCase()}`}>
-                                {order.status}
-                            </span>
-                        </td>
-                        <td className="actions">
-                            <button type="button" onClick={() => onTake(order.id)}>
-                                Take
-                            </button>
-                        </td>
-                    </tr>
-                ))}
-                {orders.length === 0 && (
-                    <tr>
-                        <td colSpan="4" className="empty">
-                            No orders on this page
-                        </td>
-                    </tr>
-                )}
-            </tbody>
-        </table>
-
-        <div className="pager">
-            <button type="button" onClick={() => onPage(page - 1)} disabled={page === 1}>
-                Previous
-            </button>
-            <span>Page {page}</span>
-            <button
-                type="button"
-                onClick={() => onPage(page + 1)}
-                disabled={orders.length < limit}
-            >
-                Next
-            </button>
-
-            <label className="page-size">
-                Per page
-                <select value={limit} onChange={(event) => onLimit(Number(event.target.value))}>
-                    {PAGE_SIZES.map((size) => (
-                        <option key={size} value={size}>
-                            {size}
-                        </option>
-                    ))}
-                </select>
-            </label>
-        </div>
-    </section>
-);
-
-const StatusBadge = ({ entry }) => {
-    if (entry.pending) {
-        return <span className="status pending">sent</span>;
-    }
-
-    const ok = entry.status >= 200 && entry.status < 300;
+const OrdersTable = ({ orders, page, limit, onPage, onLimit, onTake, onRefresh }) => {
+    const [raceTest, setRaceTest] = useState(false);
+    const times = raceTest ? RACE_REQUESTS : 1;
 
     return (
-        <span className={ok ? "status ok" : "status failed"}>
-            {entry.status || "ERR"}
-        </span>
+        <section className="card">
+            <div className="card-header">
+                <h2>Orders</h2>
+                <button type="button" onClick={onRefresh}>
+                    Refresh
+                </button>
+            </div>
+
+            <div className="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Id</th>
+                            <th>Created</th>
+                            <th>Distance</th>
+                            <th>Status</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {orders.map((order) => (
+                            <tr key={order.id}>
+                                <td>{order.id}</td>
+                                <td>{formatTime(order.createdAt)}</td>
+                                <td>{order.distance.toLocaleString()} m</td>
+                                <td>
+                                    <span className={`badge ${order.status.toLowerCase()}`}>
+                                        {order.status}
+                                    </span>
+                                </td>
+                                <td className="actions">
+                                    <button
+                                        type="button"
+                                        onClick={() => onTake(order.id, times)}
+                                    >
+                                        {raceTest ? `Take ×${RACE_REQUESTS}` : "Take"}
+                                    </button>
+                                </td>
+                            </tr>
+                        ))}
+                        {orders.length === 0 && (
+                            <tr>
+                                <td colSpan="5" className="empty">
+                                    No orders on this page
+                                </td>
+                            </tr>
+                        )}
+                    </tbody>
+                </table>
+            </div>
+
+            <div className="pager">
+                <button
+                    type="button"
+                    onClick={() => onPage(page - 1)}
+                    disabled={page === 1}
+                >
+                    Previous
+                </button>
+                <span>Page {page}</span>
+                <button
+                    type="button"
+                    onClick={() => onPage(page + 1)}
+                    disabled={orders.length < limit}
+                >
+                    Next
+                </button>
+
+                <label className="page-size">
+                    Per page
+                    <select
+                        value={limit}
+                        onChange={(event) => onLimit(Number(event.target.value))}
+                    >
+                        {PAGE_SIZES.map((size) => (
+                            <option key={size} value={size}>
+                                {size}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            </div>
+
+            <label className="toggle">
+                <input
+                    type="checkbox"
+                    checked={raceTest}
+                    onChange={(event) => setRaceTest(event.target.checked)}
+                />
+                Test concurrent takes
+            </label>
+
+            {raceTest && (
+                <p className="hint">
+                    Take sends {RACE_REQUESTS} requests at once, like{" "}
+                    {RACE_REQUESTS} drivers going for the same order. Only one
+                    can win.
+                </p>
+            )}
+        </section>
     );
 };
 
-const ResponseLog = ({ entries }) => (
-    <section className="card">
-        <h2>API responses</h2>
+const StatusBadge = ({ status }) => {
+    const ok = status >= 200 && status < 300;
 
-        {entries.length === 0 && <p className="empty">Nothing sent yet</p>}
+    return (
+        <span className={ok ? "status ok" : "status failed"}>{status || "ERR"}</span>
+    );
+};
 
-        <ul className="log">
-            {entries.map((entry) => (
-                <li key={entry.key}>
-                    <div className="log-line">
-                        <StatusBadge entry={entry} />
-                        <code>
-                            {entry.method} {entry.path}
-                        </code>
-                        {entry.replayed && <span className="tag">replayed</span>}
-                        <span className="time">{entry.sentAt}</span>
-                    </div>
-                    {entry.idempotencyKey && (
-                        <div className="log-key">
-                            Idempotency-Key: {entry.idempotencyKey}
-                        </div>
-                    )}
-                    {!entry.pending && <pre>{JSON.stringify(entry.body)}</pre>}
-                </li>
-            ))}
-        </ul>
-    </section>
+// Collapses equal lines into one line with a count, in first-seen order, so
+// 50 calls that did the same thing read as one line "×50".
+const countEqual = (items, textOf) => {
+    const groups = new Map();
+
+    for (const item of items) {
+        const text = textOf(item);
+        const group = groups.get(text) || { item, count: 0 };
+        group.count += 1;
+        groups.set(text, group);
+    }
+
+    return [...groups.values()];
+};
+
+// The answers of an action that came with a trace of what the API did in
+// MySQL and Redis. The API only sends one in demo mode.
+const tracesOf = (entry) =>
+    entry.results.map((result) => result.trace).filter(Boolean);
+
+const isWrite = (statement) => !statement.sql.startsWith("SELECT");
+
+const describeStatement = (statement) => {
+    if (statement.error === "ER_DUP_ENTRY") {
+        return "rejected, key already used";
+    }
+    if (statement.error) {
+        return `failed (${statement.error})`;
+    }
+
+    const count = `${statement.rows} ${statement.rows === 1 ? "row" : "rows"}`;
+    return isWrite(statement) ? `${count} changed` : `${count} found`;
+};
+
+const describeReply = ({ reply, error }) => {
+    if (error) {
+        return "fail";
+    }
+    return reply === null ? "nil" : String(reply);
+};
+
+// What the take gate's commands mean, for whoever reads the panel.
+const explainOperation = ({ command, reply, error }) => {
+    if (error) {
+        return `${error}, went on without Redis`;
+    }
+    if (command.includes(" NX ")) {
+        return reply === "OK"
+            ? "first request, goes on to MySQL"
+            : "turned away, order already claimed";
+    }
+    if (command.startsWith("DEL")) {
+        return "claim removed";
+    }
+    return "order marked as taken";
+};
+
+// Starts an action. It runs across all three columns, so it is clear which
+// API answer, MySQL statements and Redis commands belong together.
+const ActionSeparator = ({ entry }) => (
+    <div className="action">
+        <span className="action-number">#{entry.number}</span>
+        {entry.pending && <span className="status pending">sent</span>}
+        {!entry.pending && entry.times === 1 && (
+            <StatusBadge status={entry.results[0].status} />
+        )}
+        <code>
+            {entry.method} {entry.path}
+        </code>
+        {entry.times > 1 && <span className="tag">×{entry.times} at once</span>}
+        {entry.results[0]?.replayed && <span className="tag">replayed</span>}
+        <span className="time">{entry.sentAt}</span>
+    </div>
 );
+
+const ApiCell = ({ entry }) => (
+    <div className="cell">
+        <span className="cell-label">API response</span>
+
+        {entry.pending && <p className="quiet">Waiting for the API</p>}
+
+        {entry.idempotencyKey && (
+            <div className="log-key">Idempotency-Key: {entry.idempotencyKey}</div>
+        )}
+
+        {countEqual(
+            entry.results,
+            (result) => `${result.status} ${JSON.stringify(result.body)}`,
+        ).map(({ item, count }, index) => (
+            <div key={index}>
+                {entry.times > 1 && (
+                    <div className="outcome">
+                        <StatusBadge status={item.status} />
+                        {count} of {entry.times} answered
+                    </div>
+                )}
+                <pre>{JSON.stringify(item.body)}</pre>
+            </div>
+        ))}
+    </div>
+);
+
+// One column of an action: the statements or commands it ran, equal ones
+// counted together, or a line saying the store was not used at all.
+const OperationsCell = ({ entry, label, pick, lineOf }) => {
+    const traces = tracesOf(entry);
+    const operations = traces.flatMap(pick);
+    const untouched = traces.filter((trace) => pick(trace).length === 0).length;
+
+    return (
+        <div className="cell">
+            <span className="cell-label">{label}</span>
+
+            {!entry.pending && traces.length === 0 && (
+                <p className="quiet">Not reported, the API is not in demo mode</p>
+            )}
+
+            <ul className="ops">
+                {countEqual(operations, (operation) => {
+                    const { text, result } = lineOf(operation);
+                    return `${text} ${result}`;
+                }).map(({ item, count }, index) => {
+                    const { tag, tagClass, text, result } = lineOf(item);
+
+                    return (
+                        <li key={index}>
+                            <span className={`op-tag ${tagClass}`}>{tag}</span>
+                            <code className="op-text">{text}</code>
+                            <span className="op-result">
+                                {result} · {count > 1 ? `×${count}` : `${item.ms} ms`}
+                            </span>
+                        </li>
+                    );
+                })}
+
+                {untouched > 0 && (
+                    <li className="op-none">
+                        {entry.times > 1 && `${untouched} of ${entry.times} calls: `}
+                        {label} not touched
+                    </li>
+                )}
+            </ul>
+        </div>
+    );
+};
+
+const mysqlLine = (statement) => ({
+    tag: isWrite(statement) ? "write" : "read",
+    tagClass: isWrite(statement) ? "write" : "",
+    text: statement.sql,
+    result: describeStatement(statement),
+});
+
+const redisLine = (operation) => ({
+    tag: describeReply(operation),
+    tagClass: operation.reply === "OK" ? "ok" : "",
+    text: operation.command,
+    result: explainOperation(operation),
+});
+
+// What the actions above caused in the backend, newest first: the API
+// answer, the MySQL statements and the Redis commands of each action.
+const BackendActivity = ({ entries }) => {
+    const traces = entries.flatMap(tracesOf);
+    const statements = traces.flatMap((trace) => trace.mysql);
+    const writes = statements.filter(isWrite).length;
+    const commands = traces.flatMap((trace) => trace.redis).length;
+
+    return (
+        <section className="card activity">
+            <div className="columns activity-head">
+                <div className="cell">
+                    <h2>API responses</h2>
+                </div>
+                <div className="cell">
+                    <h2>MySQL operations</h2>
+                    <span className="counts">
+                        {writes} writes · {statements.length - writes} reads
+                    </span>
+                </div>
+                <div className="cell">
+                    <h2>Redis operations</h2>
+                    <span className="counts">{commands} commands</span>
+                </div>
+            </div>
+
+            {entries.length === 0 && <p className="empty">Nothing sent yet</p>}
+
+            {entries.map((entry) => (
+                <div key={entry.key}>
+                    <ActionSeparator entry={entry} />
+
+                    <div className="columns">
+                        <ApiCell entry={entry} />
+                        <OperationsCell
+                            entry={entry}
+                            label="MySQL"
+                            pick={(trace) => trace.mysql}
+                            lineOf={mysqlLine}
+                        />
+                        <OperationsCell
+                            entry={entry}
+                            label="Redis"
+                            pick={(trace) => trace.redis}
+                            lineOf={redisLine}
+                        />
+                    </div>
+                </div>
+            ))}
+
+            {entries.length === MAX_LOG_ENTRIES && (
+                <p className="quiet history-note">
+                    Showing the last {MAX_LOG_ENTRIES} actions, older ones drop off.
+                </p>
+            )}
+        </section>
+    );
+};
 
 export const App = () => {
     const [orders, setOrders] = useState([]);
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(PAGE_SIZES[0]);
     const [log, setLog] = useState([]);
+    // Each action gets the next number, shown in front of it in the log.
+    const actionNumber = useRef(0);
 
-    // Logs a call as soon as it is sent, then fills in the answer.
-    const sendLogged = async ({ method, path, headers = {}, send }) => {
+    // Logs a call as soon as it is sent, then fills in the answer. With times
+    // above 1 the same call goes out that many times at once, as one entry.
+    const sendLogged = async ({ method, path, headers = {}, send }, times = 1) => {
         const key = crypto.randomUUID();
-        const sentAt = new Date().toLocaleTimeString();
-        const idempotencyKey = headers["Idempotency-Key"];
-        const entry = { key, method, path, sentAt, idempotencyKey, pending: true };
+        actionNumber.current += 1;
+        const entry = {
+            key,
+            number: actionNumber.current,
+            method,
+            path,
+            times,
+            sentAt: new Date().toLocaleTimeString(),
+            idempotencyKey: headers["Idempotency-Key"],
+            pending: true,
+            results: [],
+        };
         setLog((entries) => [entry, ...entries].slice(0, MAX_LOG_ENTRIES));
 
-        const result = await send();
+        const results = await Promise.all(
+            Array.from({ length: times }, () => send()),
+        );
         setLog((entries) =>
             entries.map((item) =>
-                item.key === key ? { ...item, ...result, pending: false } : item,
+                item.key === key ? { ...item, results, pending: false } : item,
             ),
         );
 
-        return result;
+        return results[0];
     };
 
     const showOrders = (result) => {
@@ -277,38 +543,23 @@ export const App = () => {
         loadOrders();
     }, [loadOrders]);
 
-    // The list is oldest first, so a new order sits on the last page. Walk
-    // forward from the current page until there is no fuller page after it.
-    const showLastPage = async () => {
-        let lastPage = page;
-        let result = await listOrders(lastPage, limit).send();
-
-        while (result.status === 200 && result.body.length === limit) {
-            const next = await listOrders(lastPage + 1, limit).send();
-            if (next.status !== 200 || next.body.length === 0) {
-                break;
-            }
-            lastPage += 1;
-            result = next;
-        }
-
-        setPage(lastPage);
-        showOrders(result);
-    };
-
     const handleCreate = async (origin, destination, options) => {
         const result = await sendLogged(createOrder(origin, destination, options));
 
-        // Show the new order without the user having to refresh or page.
+        // The list is newest first, so the new order is at the top of page 1.
         if (result.status === 200) {
-            await showLastPage();
+            if (page === 1) {
+                await loadOrders();
+            } else {
+                setPage(1);
+            }
         }
 
         return result;
     };
 
-    const handleTake = async (id) => {
-        await sendLogged(takeOrder(id));
+    const handleTake = async (id, times) => {
+        await sendLogged(takeOrder(id), times);
         await loadOrders();
     };
 
@@ -331,10 +582,7 @@ export const App = () => {
             </header>
 
             <div className="layout">
-                <div className="column">
-                    <CreateOrderForm onCreate={handleCreate} />
-                    <ResponseLog entries={log} />
-                </div>
+                <CreateOrderForm onCreate={handleCreate} />
 
                 <OrdersTable
                     orders={orders}
@@ -346,6 +594,8 @@ export const App = () => {
                     onRefresh={handleRefresh}
                 />
             </div>
+
+            <BackendActivity entries={log} />
         </main>
     );
 };

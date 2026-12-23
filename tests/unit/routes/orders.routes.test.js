@@ -166,6 +166,7 @@ describe("GET /orders", () => {
         assert.deepEqual(listOrders.mock.calls[0].arguments[0], {
             page: 2,
             limit: 2,
+            sort: "oldest",
         });
     });
 

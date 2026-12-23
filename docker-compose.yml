@@ -14,8 +14,11 @@ services:
             GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
             CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
             DEMO_MODE: ${DEMO_MODE:-false}
+            REDIS_URL: redis://redis:6379
         depends_on:
             mysql:
+                condition: service_healthy
+            redis:
                 condition: service_healthy
         healthcheck:
             test:
@@ -44,6 +47,17 @@ services:
             timeout: 3s
             retries: 20
             start_period: 20s
+        restart: unless-stopped
+
+    redis:
+        image: redis:8-alpine
+        # Used as a cache only: nothing is kept across restarts, MySQL is the record.
+        command: ["redis-server", "--save", "", "--appendonly", "no"]
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 5s
+            timeout: 3s
+            retries: 10
         restart: unless-stopped
 
 volumes:

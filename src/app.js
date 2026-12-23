@@ -5,6 +5,7 @@ const healthRoutes = require("./routes/health.routes");
 const ordersRoutes = require("./routes/orders.routes");
 const { requestLogger } = require("./middlewares/requestLogger");
 const { demoDelay } = require("./middlewares/demoDelay");
+const { demoTrace } = require("./middlewares/demoTrace");
 const { notFound } = require("./middlewares/notFound");
 const { errorHandler } = require("./middlewares/errorHandler");
 
@@ -15,7 +16,7 @@ app.use(
     cors({
         origin: config.corsOrigin,
         // Browsers hide custom response headers unless they are listed here.
-        exposedHeaders: ["Idempotent-Replayed"],
+        exposedHeaders: ["Idempotent-Replayed", "X-Demo-Trace"],
     }),
 );
 
@@ -25,6 +26,8 @@ app.use("/health", healthRoutes);
 app.use(requestLogger);
 app.use(demoDelay);
 app.use(express.json());
+// After the body is read, so the trace covers the whole route handler.
+app.use(demoTrace);
 
 app.use("/orders", ordersRoutes);
 
