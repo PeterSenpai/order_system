@@ -1,4 +1,5 @@
 const { ORDER_STATUS } = require("../constants");
+const { AppError } = require("../errors");
 const ordersRepository = require("../repositories/orders.repository");
 const distanceService = require("./distance.service");
 
@@ -18,4 +19,19 @@ const listOrders = async ({ page, limit }) => {
     return ordersRepository.findPage({ limit, offset });
 };
 
-module.exports = { createOrder, listOrders };
+const takeOrder = async (id) => {
+    const taken = await ordersRepository.take(id);
+    if (taken) {
+        return;
+    }
+
+    const exists = await ordersRepository.exists(id);
+    // Wrong id, no order exists with the given id.
+    if (!exists) {
+        throw new AppError(404, "Order not found");
+    }
+    // Order exists, but has already been taken.
+    throw new AppError(409, "Order has already been taken");
+};
+
+module.exports = { createOrder, listOrders, takeOrder };

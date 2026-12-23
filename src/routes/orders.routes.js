@@ -2,6 +2,7 @@ const express = require("express");
 const {
     validateCreateOrder,
     validateListOrders,
+    validateTakeOrder,
 } = require("../validators/orders.validator");
 const ordersService = require("../services/orders.service");
 
@@ -19,6 +20,13 @@ router.post("/", async (req, res) => {
     const order = await ordersService.createOrder(input);
 
     res.status(200).json(order);
+});
+
+router.patch("/:id", async (req, res) => {
+    const { id } = validateTakeOrder(req.params, req.body);
+    await ordersService.takeOrder(id);
+
+    res.status(200).json({ status: "SUCCESS" });
 });
 
 module.exports = router;

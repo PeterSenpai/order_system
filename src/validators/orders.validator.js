@@ -1,4 +1,5 @@
 const { AppError } = require("../errors");
+const { ORDER_STATUS } = require("../constants");
 
 // Plain decimal only: no exponent, no leading "+", no surrounding spaces.
 // Number() alone would accept "", " 1 ", "1e2" and "0x10".
@@ -78,4 +79,22 @@ const validateListOrders = (query) => {
     return { page, limit: Math.min(limit, MAX_LIMIT) };
 };
 
-module.exports = { validateCreateOrder, validateListOrders };
+const validateTakeOrder = (params, body) => {
+    const id = parsePositiveInteger(params.id, "id");
+
+    if (!isPlainObject(body)) {
+        throw new AppError(400, "Request body must be a JSON object");
+    }
+
+    if (body.status !== ORDER_STATUS.TAKEN) {
+        throw new AppError(400, `status must be "${ORDER_STATUS.TAKEN}"`);
+    }
+
+    return { id };
+};
+
+module.exports = {
+    validateCreateOrder,
+    validateListOrders,
+    validateTakeOrder,
+};
