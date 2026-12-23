@@ -2,6 +2,12 @@
 
 REST API to place, take and list orders. Node.js (Express) + MySQL, running in Docker.
 
+## Demo video
+
+[![Demo video](https://img.youtube.com/vi/Dj-axdUxVoc/maxresdefault.jpg)](https://youtu.be/Dj-axdUxVoc)
+
+https://youtu.be/Dj-axdUxVoc
+
 ## Run
 
 ```bash
