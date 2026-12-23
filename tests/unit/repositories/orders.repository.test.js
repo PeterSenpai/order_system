@@ -31,7 +31,39 @@ describe("orders repository", () => {
             "22.2783",
             "114.1747",
             7134,
+            null,
         ]);
+    });
+
+    it("create returns null when the idempotency key is already used", async () => {
+        mock.method(pool, "execute", async () => {
+            const error = new Error("Duplicate entry");
+            error.code = "ER_DUP_ENTRY";
+            throw error;
+        });
+
+        const id = await ordersRepository.create({
+            origin: { lat: "22.3193", lng: "114.1694" },
+            destination: { lat: "22.2783", lng: "114.1747" },
+            distance: 7134,
+            idempotencyKey: "abc-123",
+        });
+
+        assert.equal(id, null);
+    });
+
+    it("findByIdempotencyKey returns the order, or null", async () => {
+        const order = { id: 42, distance: 7134, status: "UNASSIGNED" };
+
+        mockQuery([order]);
+        assert.deepEqual(
+            await ordersRepository.findByIdempotencyKey("abc-123"),
+            order,
+        );
+
+        mock.restoreAll();
+        mockQuery([]);
+        assert.equal(await ordersRepository.findByIdempotencyKey("nope"), null);
     });
 
     it("take only updates an order that is still unassigned", async () => {

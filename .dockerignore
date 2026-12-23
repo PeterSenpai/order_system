@@ -5,7 +5,6 @@ node_modules
 .env.*
 tests
 web
-db
 coverage
 *.log
 README.md

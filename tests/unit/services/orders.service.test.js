@@ -1,6 +1,6 @@
 require("../../setup");
 
-const { describe, it, afterEach, mock } = require("node:test");
+const { describe, it, beforeEach, afterEach, mock } = require("node:test");
 const assert = require("node:assert/strict");
 
 const { AppError } = require("../../../src/errors");
@@ -11,6 +11,10 @@ const distanceService = require("../../../src/services/distance.service");
 const origin = { lat: "22.3193", lng: "114.1694" };
 const destination = { lat: "22.2783", lng: "114.1747" };
 
+beforeEach(() => {
+    mock.method(console, "log", () => {});
+});
+
 afterEach(() => {
     mock.restoreAll();
 });
@@ -20,18 +24,60 @@ describe("createOrder", () => {
         mock.method(distanceService, "getDistance", async () => 7134);
         const create = mock.method(ordersRepository, "create", async () => 12);
 
-        const order = await ordersService.createOrder({ origin, destination });
+        const result = await ordersService.createOrder({
+            origin,
+            destination,
+            idempotencyKey: null,
+        });
 
-        assert.deepEqual(order, {
-            id: 12,
-            distance: 7134,
-            status: "UNASSIGNED",
+        assert.deepEqual(result, {
+            order: { id: 12, distance: 7134, status: "UNASSIGNED" },
+            replayed: false,
         });
         assert.deepEqual(create.mock.calls[0].arguments[0], {
             origin,
             destination,
             distance: 7134,
+            idempotencyKey: null,
         });
+    });
+
+    it("returns the existing order when the key was used before", async () => {
+        const existing = { id: 12, distance: 7134, status: "TAKEN" };
+        mock.method(ordersRepository, "findByIdempotencyKey", async () => existing);
+        const getDistance = mock.method(distanceService, "getDistance");
+        const create = mock.method(ordersRepository, "create");
+
+        const result = await ordersService.createOrder({
+            origin,
+            destination,
+            idempotencyKey: "abc-123",
+        });
+
+        assert.deepEqual(result, { order: existing, replayed: true });
+        // no second Google call, no second row
+        assert.equal(getDistance.mock.callCount(), 0);
+        assert.equal(create.mock.callCount(), 0);
+    });
+
+    it("returns the winning order when two requests share a key", async () => {
+        const winner = { id: 12, distance: 7134, status: "UNASSIGNED" };
+        // First lookup finds nothing yet, then the insert loses to the other request.
+        const find = mock.method(
+            ordersRepository,
+            "findByIdempotencyKey",
+            async () => (find.mock.callCount() === 0 ? null : winner),
+        );
+        mock.method(distanceService, "getDistance", async () => 7134);
+        mock.method(ordersRepository, "create", async () => null);
+
+        const result = await ordersService.createOrder({
+            origin,
+            destination,
+            idempotencyKey: "abc-123",
+        });
+
+        assert.deepEqual(result, { order: winner, replayed: true });
     });
 
     it("does not save anything when the distance lookup fails", async () => {

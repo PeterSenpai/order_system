@@ -29,17 +29,53 @@ describe("POST /orders", () => {
         const createOrder = mock.method(
             ordersService,
             "createOrder",
-            async () => order,
+            async () => ({ order, replayed: false }),
         );
 
         const res = await request(app).post("/orders").send(validOrder);
 
         assert.equal(res.status, 200);
         assert.deepEqual(res.body, order);
+        assert.equal(res.headers["idempotent-replayed"], undefined);
         assert.deepEqual(createOrder.mock.calls[0].arguments[0], {
             origin: { lat: "22.3193", lng: "114.1694" },
             destination: { lat: "22.2783", lng: "114.1747" },
+            idempotencyKey: null,
         });
+    });
+
+    it("marks the response when the idempotency key was used before", async () => {
+        const order = { id: 1, distance: 7134, status: "UNASSIGNED" };
+        const createOrder = mock.method(
+            ordersService,
+            "createOrder",
+            async () => ({ order, replayed: true }),
+        );
+
+        const res = await request(app)
+            .post("/orders")
+            .set("Idempotency-Key", "abc-123")
+            .send(validOrder);
+
+        assert.equal(res.status, 200);
+        assert.deepEqual(res.body, order);
+        assert.equal(res.headers["idempotent-replayed"], "true");
+        assert.equal(
+            createOrder.mock.calls[0].arguments[0].idempotencyKey,
+            "abc-123",
+        );
+    });
+
+    it("returns 400 for an idempotency key that is too long", async () => {
+        const createOrder = mock.method(ordersService, "createOrder");
+
+        const res = await request(app)
+            .post("/orders")
+            .set("Idempotency-Key", "k".repeat(256))
+            .send(validOrder);
+
+        assert.equal(res.status, 400);
+        assert.equal(createOrder.mock.callCount(), 0);
     });
 
     it("returns 400 for an invalid body", async () => {
@@ -144,6 +180,22 @@ describe("GET /orders", () => {
         }
 
         assert.equal(listOrders.mock.callCount(), 0);
+    });
+});
+
+describe("CORS", () => {
+    it("answers the browser preflight for the web frontend", async () => {
+        const res = await request(app)
+            .options("/orders/5")
+            .set("Origin", "http://localhost:5173")
+            .set("Access-Control-Request-Method", "PATCH");
+
+        assert.equal(res.status, 204);
+        assert.equal(
+            res.headers["access-control-allow-origin"],
+            "http://localhost:5173",
+        );
+        assert.match(res.headers["access-control-allow-methods"], /PATCH/);
     });
 });
 

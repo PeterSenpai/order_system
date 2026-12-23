@@ -1,11 +1,15 @@
 const { config } = require("./config");
 const { pool } = require("./db");
+const { migrate } = require("./migrate");
 const { app } = require("./app");
 
 const main = async () => {
     // Connect to DB
     await pool.query("SELECT 1");
     console.log("Database connection OK");
+
+    await migrate();
+    console.log("Database schema is up to date");
 
     app.listen(config.port, (error) => {
         if (error) {

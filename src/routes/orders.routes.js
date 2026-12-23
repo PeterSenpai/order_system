@@ -3,6 +3,7 @@ const {
     validateCreateOrder,
     validateListOrders,
     validateTakeOrder,
+    validateIdempotencyKey,
 } = require("../validators/orders.validator");
 const ordersService = require("../services/orders.service");
 
@@ -17,7 +18,17 @@ router.get("/", async (req, res) => {
 
 router.post("/", async (req, res) => {
     const input = validateCreateOrder(req.body);
-    const order = await ordersService.createOrder(input);
+    const idempotencyKey = validateIdempotencyKey(req.get("Idempotency-Key"));
+
+    const { order, replayed } = await ordersService.createOrder({
+        ...input,
+        idempotencyKey,
+    });
+
+    // Tells the client this is the order from an earlier identical request.
+    if (replayed) {
+        res.set("Idempotent-Replayed", "true");
+    }
 
     res.status(200).json(order);
 });

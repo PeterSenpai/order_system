@@ -3,14 +3,43 @@ const { AppError } = require("../errors");
 const ordersRepository = require("../repositories/orders.repository");
 const distanceService = require("./distance.service");
 
-const createOrder = async ({ origin, destination }) => {
+// Returns { order, replayed }. replayed is true when the idempotency key was
+// seen before and the existing order is returned instead of a new one.
+const createOrder = async ({ origin, destination, idempotencyKey }) => {
+    // A retry of a request that already went through: skip Google entirely.
+    if (idempotencyKey) {
+        const existing =
+            await ordersRepository.findByIdempotencyKey(idempotencyKey);
+        if (existing) {
+            console.log(`Idempotency key seen before, order ${existing.id}`);
+            return { order: existing, replayed: true };
+        }
+    }
+
     // Distance first: if the lookup fails, no order row is written.
     // TODO: need some error handling later if we use API
     const distance = await distanceService.getDistance(origin, destination);
 
-    const id = await ordersRepository.create({ origin, destination, distance });
+    const id = await ordersRepository.create({
+        origin,
+        destination,
+        distance,
+        idempotencyKey,
+    });
 
-    return { id, distance, status: ORDER_STATUS.UNASSIGNED };
+    // Two requests with the same key ran at the same time and the other one
+    // saved first. The unique index kept this one out, so return the winner.
+    if (id === null) {
+        const existing =
+            await ordersRepository.findByIdempotencyKey(idempotencyKey);
+        console.log(`Idempotency key used concurrently, order ${existing.id}`);
+        return { order: existing, replayed: true };
+    }
+
+    return {
+        order: { id, distance, status: ORDER_STATUS.UNASSIGNED },
+        replayed: false,
+    };
 };
 
 const listOrders = async ({ page, limit }) => {

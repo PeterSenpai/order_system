@@ -6,6 +6,7 @@ const { ORDER_STATUS } = require("../constants");
 const DECIMAL_PATTERN = /^-?\d+(\.\d+)?$/;
 
 const INTEGER_PATTERN = /^\d+$/;
+const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7E]{1,255}$/;
 
 const MAX_LATITUDE = 90;
 const MAX_LONGITUDE = 180;
@@ -93,8 +94,26 @@ const validateTakeOrder = (params, body) => {
     return { id };
 };
 
+// The header is optional. When sent it must be 1 to 255 visible ASCII
+// characters, which is what the column stores.
+const validateIdempotencyKey = (value) => {
+    if (value === undefined) {
+        return null;
+    }
+
+    if (!IDEMPOTENCY_KEY_PATTERN.test(value)) {
+        throw new AppError(
+            400,
+            "Idempotency-Key must be 1 to 255 characters without spaces",
+        );
+    }
+
+    return value;
+};
+
 module.exports = {
     validateCreateOrder,
     validateListOrders,
     validateTakeOrder,
+    validateIdempotencyKey,
 };

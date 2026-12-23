@@ -5,6 +5,7 @@ const {
     validateCreateOrder,
     validateListOrders,
     validateTakeOrder,
+    validateIdempotencyKey,
 } = require("../../../src/validators/orders.validator");
 
 const origin = ["22.3193", "114.1694"];
@@ -94,6 +95,24 @@ describe("validateListOrders", () => {
             assertRejected(() =>
                 validateListOrders({ page: "1", limit: value }),
             );
+        }
+    });
+});
+
+describe("validateIdempotencyKey", () => {
+    it("is optional", () => {
+        assert.equal(validateIdempotencyKey(undefined), null);
+    });
+
+    it("accepts a UUID", () => {
+        const key = "3f2a9c1e-8b7d-4e21-9a55-0c1d2e3f4a5b";
+
+        assert.equal(validateIdempotencyKey(key), key);
+    });
+
+    it("rejects empty, spaced or over-long keys", () => {
+        for (const key of ["", "has space", "k".repeat(256)]) {
+            assertRejected(() => validateIdempotencyKey(key));
         }
     });
 });
